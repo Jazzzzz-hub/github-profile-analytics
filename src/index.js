@@ -4,12 +4,12 @@
  *
  * Author: Jazzzzz
  * License: MIT
- * Version: 0.1.0
+ * Version: 0.3.1
  *
  * Core profile counter and statistics engine.
  */
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.1";
 const PROJECT = "GitHub Profile Analytics";
 
 function json(data, status = 200) {
@@ -17,6 +17,7 @@ function json(data, status = 200) {
         status,
         headers: {
             "Cache-Control": "no-store",
+            "X-App-Version": VERSION,
             "X-Content-Type-Options": "nosniff"
         }
     });
@@ -41,6 +42,7 @@ async function getProfile(db, username) {
     `).bind(username).first();
 }
 
+
 async function countView(db, username) {
     const profile = await getProfile(db, username);
 
@@ -51,17 +53,12 @@ async function countView(db, username) {
         }, 404);
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const epoch = Math.floor(now.getTime() / 1000);
+    const today = now.toISOString().slice(0, 10);
+    const cooldownKey = "global";
 
     const results = await db.batch([
-        db.prepare(`
-            UPDATE profiles
-            SET
-                total_views = total_views + 1,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-        `).bind(profile.id),
-
         db.prepare(`
             INSERT INTO daily_stats (
                 profile_id,
@@ -69,35 +66,113 @@ async function countView(db, username) {
                 views,
                 suppressed_views
             )
-            VALUES (?, ?, 1, 0)
+            SELECT
+                p.id,
+                ?,
+                CASE
+                    WHEN c.last_counted_at IS NULL
+                    OR ? - c.last_counted_at
+                        >= p.cooldown_seconds
+                    THEN 1 ELSE 0
+                END,
+                CASE
+                    WHEN c.last_counted_at IS NOT NULL
+                    AND ? - c.last_counted_at
+                        < p.cooldown_seconds
+                    THEN 1 ELSE 0
+                END
+            FROM profiles p
+            LEFT JOIN request_cooldowns c
+                ON c.profile_id = p.id
+                AND c.request_hash = ?
+            WHERE p.id = ?
             ON CONFLICT (profile_id, stat_date)
-            DO UPDATE SET views = views + 1
-        `).bind(profile.id, today),
+            DO UPDATE SET
+                views = views + excluded.views,
+                suppressed_views = suppressed_views
+                    + excluded.suppressed_views
+        `).bind(today, epoch, epoch, cooldownKey, profile.id),
 
         db.prepare(`
-            SELECT username, total_views
+            UPDATE profiles
+            SET
+                total_views = total_views + 1,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            AND NOT EXISTS (
+                SELECT 1
+                FROM request_cooldowns c
+                WHERE c.profile_id = profiles.id
+                AND c.request_hash = ?
+                AND ? - c.last_counted_at
+                    < profiles.cooldown_seconds
+            )
+            RETURNING id
+        `).bind(profile.id, cooldownKey, epoch),
+
+        db.prepare(`
+            INSERT INTO request_cooldowns (
+                profile_id,
+                request_hash,
+                last_counted_at
+            )
+            SELECT id, ?, ?
             FROM profiles
             WHERE id = ?
-        `).bind(profile.id),
+            ON CONFLICT (profile_id, request_hash)
+            DO UPDATE SET
+                last_counted_at = excluded.last_counted_at
+            WHERE excluded.last_counted_at
+                - request_cooldowns.last_counted_at
+                >= (
+                    SELECT cooldown_seconds
+                    FROM profiles
+                    WHERE id = excluded.profile_id
+                )
+        `).bind(cooldownKey, epoch, profile.id),
 
         db.prepare(`
-            SELECT views
-            FROM daily_stats
-            WHERE profile_id = ?
-            AND stat_date = ?
-        `).bind(profile.id, today)
+            SELECT
+                p.username,
+                p.total_views,
+                p.cooldown_seconds,
+                d.views AS today_views,
+                d.suppressed_views AS today_suppressed,
+                MAX(
+                    0,
+                    p.cooldown_seconds
+                    - (? - c.last_counted_at)
+                ) AS cooldown_remaining
+            FROM profiles p
+            JOIN daily_stats d
+                ON d.profile_id = p.id
+                AND d.stat_date = ?
+            JOIN request_cooldowns c
+                ON c.profile_id = p.id
+                AND c.request_hash = ?
+            WHERE p.id = ?
+        `).bind(epoch, today, cooldownKey, profile.id)
     ]);
+
+    const counted = results[1].results.length > 0;
+    const stats = results[3].results[0];
 
     return json({
         status: "success",
-        username: results[2].results[0].username,
-        counted: true,
-        total_views: results[2].results[0].total_views,
-        today_views: results[3].results[0].views,
-        counting_mode: "total",
-        timestamp: new Date().toISOString()
+        username: stats.username,
+        counted: counted,
+        total_views: stats.total_views,
+        today_views: stats.today_views,
+        today_suppressed: stats.today_suppressed,
+        counting_mode: "cooldown",
+        cooldown_seconds: stats.cooldown_seconds,
+        cooldown_remaining: stats.cooldown_remaining,
+        endpoint: "count",
+        version: VERSION,
+        timestamp: now.toISOString()
     });
 }
+
 
 async function getStats(db, username) {
     const profile = await getProfile(db, username);
@@ -120,12 +195,14 @@ async function getStats(db, username) {
 
     return json({
         status: "success",
+        endpoint: "stats",
+        version: VERSION,
         username: profile.username,
         total_views: profile.total_views,
         today_views: stats?.views ?? 0,
         today_suppressed: stats?.suppressed_views ?? 0,
         cooldown_seconds: profile.cooldown_seconds,
-        counting_mode: "total",
+        counting_mode: "cooldown",
         created_at: profile.created_at,
         updated_at: profile.updated_at
     });
@@ -305,18 +382,22 @@ export default {
 
             if (!validUsername(username)) {
                 return json({
-                    status: "error",
-                    message: "Invalid GitHub username."
+                status: "error",
+                message: "Invalid GitHub username."
                 }, 400);
             }
 
+            if (action === "count") {
+                return await countView(env.DB, username);
+            }
+
             if (action === "badge") {
-                return await renderBadge(
+                    return await renderBadge(
                     env.DB,
                     username,
                     url.searchParams
-            );
-}
+                );
+            }
 
             return await getStats(env.DB, username);
 
