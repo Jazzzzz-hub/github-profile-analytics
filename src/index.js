@@ -4,12 +4,12 @@
  *
  * Author: Jazzzzz
  * License: MIT
- * Version: 0.3.1
+ * Version: 0.4.0
  *
  * Core profile counter and statistics engine.
  */
 
-const VERSION = "0.3.1";
+const VERSION = "0.4.0";
 const PROJECT = "GitHub Profile Analytics";
 
 function json(data, status = 200) {
@@ -321,6 +321,16 @@ async function renderBadge(db, username, params) {
     });
 }
 
+    async function renderLiveBadge(db, username, params) {
+        const response = await countView(db, username);
+
+        if (!response.ok) {
+            return response;
+        }
+
+        return await renderBadge(db, username, params);
+    }
+
 export default {
     async fetch(request, env) {
         try {
@@ -347,7 +357,8 @@ export default {
                         health: "/health",
                         count: "/api/count/{username}",
                         stats: "/api/stats/{username}",
-                        badge: "/api/badge/{username}"
+                        badge: "/api/badge/{username}",
+                        live: "/api/live/{username}"
                     }
                 });
             }
@@ -367,7 +378,7 @@ export default {
             }
 
             const match = path.match(
-                /^\/api\/(count|stats|badge)\/([^/]+)$/
+                /^\/api\/(count|stats|badge|live)\/([^/]+)$/
             );
 
             if (!match) {
@@ -398,7 +409,13 @@ export default {
                     url.searchParams
                 );
             }
-
+            if (action === "live") {
+                return await renderLiveBadge(
+                    env.DB,
+                    username,
+                    url.searchParams
+                );
+            }
             return await getStats(env.DB, username);
 
         } catch (error) {
