@@ -9,7 +9,7 @@
  * Core profile counter and statistics engine.
  */
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const PROJECT = "GitHub Profile Analytics";
 
 function json(data, status = 200) {
@@ -131,6 +131,119 @@ async function getStats(db, username) {
     });
 }
 
+function escapeXml(value) {
+    return String(value).replace(/[<>&"']/g, character => ({
+        "<": "&lt;",
+        ">": "&gt;",
+        "&": "&amp;",
+        '"': "&quot;",
+        "'": "&apos;"
+    })[character]);
+}
+
+function validColor(value, fallback) {
+    return /^[0-9a-fA-F]{6}$/.test(value || "")
+        ? "#" + value
+        : fallback;
+}
+
+async function renderBadge(db, username, params) {
+    const profile = await getProfile(db, username);
+
+    if (!profile) {
+        return json({
+            status: "error",
+            message: "Profile not registered."
+        }, 404);
+    }
+
+    const styles = ["flat", "flat-square", "for-the-badge"];
+
+    const requestedStyle = params.get("style");
+    const style = styles.includes(requestedStyle)
+        ? requestedStyle
+        : "flat";
+
+    const color = validColor(
+        params.get("color"),
+        "#007ec6"
+    );
+
+    const labelColor = validColor(
+        params.get("labelColor"),
+        "#555555"
+    );
+
+    let label = (params.get("label") || "Profile Views")
+        .replace(/[\u0000-\u001f\u007f]/g, "")
+        .slice(0, 40);
+
+    if (style === "for-the-badge") {
+        label = label.toUpperCase();
+    }
+
+    const count = String(profile.total_views);
+
+    const height = style === "for-the-badge" ? 28 : 20;
+    const radius = style === "flat" ? 3 : 0;
+    const fontSize = 11;
+
+    const labelWidth = Math.max(40, label.length * 11 + 16);
+    const countWidth = Math.max(30, count.length * 8 + 16);
+    const width = labelWidth + countWidth;
+    const textY = height / 2 + 4;
+
+    const svg = `
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="${width}"
+     height="${height}"
+     role="img"
+     aria-label="${escapeXml(label)}: ${count}">
+
+    <title>${escapeXml(label)}: ${count}</title>
+
+    <clipPath id="badge">
+        <rect width="${width}"
+              height="${height}"
+              rx="${radius}"/>
+    </clipPath>
+
+    <g clip-path="url(#badge)">
+        <rect width="${labelWidth}"
+              height="${height}"
+              fill="${labelColor}"/>
+
+        <rect x="${labelWidth}"
+              width="${countWidth}"
+              height="${height}"
+              fill="${color}"/>
+    </g>
+
+    <g fill="#ffffff"
+       text-anchor="middle"
+       font-family="Verdana,Arial,sans-serif"
+       font-size="${fontSize}">
+
+        <text x="${labelWidth / 2}"
+              y="${textY}">${escapeXml(label)}</text>
+
+        <text x="${labelWidth + countWidth / 2}"
+              y="${textY}">${count}</text>
+    </g>
+</svg>`;
+
+    return new Response(svg.trim(), {
+        status: 200,
+        headers: {
+            "Content-Type": "image/svg+xml; charset=utf-8",
+            "Cache-Control": "no-store, max-age=0",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy":
+                "default-src 'none'; sandbox"
+        }
+    });
+}
+
 export default {
     async fetch(request, env) {
         try {
@@ -156,7 +269,8 @@ export default {
                     endpoints: {
                         health: "/health",
                         count: "/api/count/{username}",
-                        stats: "/api/stats/{username}"
+                        stats: "/api/stats/{username}",
+                        badge: "/api/badge/{username}"
                     }
                 });
             }
@@ -176,7 +290,7 @@ export default {
             }
 
             const match = path.match(
-                /^\/api\/(count|stats)\/([^/]+)$/
+                /^\/api\/(count|stats|badge)\/([^/]+)$/
             );
 
             if (!match) {
@@ -196,9 +310,13 @@ export default {
                 }, 400);
             }
 
-            if (action === "count") {
-                return await countView(env.DB, username);
-            }
+            if (action === "badge") {
+                return await renderBadge(
+                    env.DB,
+                    username,
+                    url.searchParams
+            );
+}
 
             return await getStats(env.DB, username);
 
