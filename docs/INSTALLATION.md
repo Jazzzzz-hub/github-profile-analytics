@@ -2,7 +2,7 @@
 
 ## Existing deployment
 
-For an existing v0.8.1 Worker, 0.9.0 changes the displayed version and packaging only. Back up the deployed source and D1 data. No new migration is required. Do not replace production secrets or run a database reset. Deploy `src/index.js` in the Cloudflare dashboard or use a separately reviewed Wrangler configuration. Verify root version, public dashboard, read-only badge and admin login.
+For an existing v0.9.0 Worker, 0.9.1 hardens authentication and administrative writes. Existing administrator cookies become invalid; sign in again after deployment. Back up the deployed source and D1 data. No new migration is required. Do not replace production secrets or run a database reset. Deploy `src/index.js` in the Cloudflare dashboard or use a separately reviewed Wrangler configuration. Verify root version, public dashboard, read-only badge and admin login.
 
 ## New instance
 

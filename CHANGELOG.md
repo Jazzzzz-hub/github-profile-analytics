@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 — Security hardening (pre-release)
+- Bind session credentials to both the signing secret and admin password; existing cookies require a new login.
+- Guard administrative write batches against sessions revoked before execution; validate routes, form media types and duplicate fields.
+- Reject placeholder or invalid-length credentials; use a single query for basic statistics.
+- Expand offline regression tests for administrative writes, revocation, credential rotation, expiry and escaping.
+- No schema changes; shared API budgets and other documented limitations remain.
+
 ## 0.9.0 — Pre-release
 - Add installation, API, architecture and security documentation; Wrangler template, Node test suite and CI workflow.
 - Update application version; no new schema or intended runtime behavior changes.

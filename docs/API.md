@@ -20,4 +20,4 @@ HTTP responses: 200 success; 400 invalid username/range; 404 unknown route/profi
 
 ## Administration
 
-`GET /admin/login`, `POST /admin/login`, `GET /admin`, `POST /admin/logout`, `POST /admin/profiles`, `POST /admin/sessions`, `POST /admin/reset`. Private form routes are not a public automation API. They require an authenticated session (except login), exact same-origin POST and CSRF tokens for authenticated writes. Reset is destructive and requires exact username confirmation. Use the dashboard rather than crafting requests.
+`GET /admin/login`, `POST /admin/login`, `GET /admin`, `POST /admin/logout`, `POST /admin/profiles`, `POST /admin/sessions`, `POST /admin/reset`. Private form routes are not a public automation API. They require an authenticated session (except login), exact same-origin POST and CSRF tokens for authenticated writes. Reset is destructive and requires exact username confirmation. v0.9.1 also rejects duplicate form fields and incorrect form media types, and checks session existence in the administrative write batch. Use the dashboard rather than crafting requests.
