@@ -1,8 +1,39 @@
+
 # GitHub Profile Analytics
 
-Privacy-conscious GitHub profile request counter and SVG badge service, built by Jazzzzz with Cloudflare Workers and D1. MIT licensed. Version 0.9.0 is a pre-release.
+[![Regression tests](https://github.com/Jazzzzz-hub/github-profile-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Jazzzzz-hub/github-profile-analytics/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Version](https://img.shields.io/badge/version-0.9.0-blue)
+![Status](https://img.shields.io/badge/status-pre--release-orange)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
+![Database](https://img.shields.io/badge/Database-Cloudflare%20D1-F38020)
 
-**Features:** transactional counters; total or profile-wide cooldown mode; custom SVG badges; historical analytics and CSV export; authenticated administration, profile search, audit logs, session management and shared API budgets.
+A lightweight, privacy-conscious, open-source GitHub profile request counter and custom SVG badge service built with Cloudflare Workers and D1.
+
+Developed and maintained by **Jazzzzz**.
+
+## Live demonstration
+
+- [Analytics Dashboard](https://github-profile-analytics.jazzzzz.workers.dev/dashboard)
+- [Application API](https://github-profile-analytics.jazzzzz.workers.dev/)
+
+## Features
+
+- Transactional counter engine
+- Total and configurable cooldown counting modes
+- Customisable SVG badges
+- Historical analytics and activity charts
+- CSV statistics export
+- Responsive dark and light dashboard themes
+- Authenticated administration centre
+- Searchable profile management
+- Administrative audit logs
+- Secure session management
+- API rate limiting and request budgets
+- Database integrity verification
+- Automated regression testing through GitHub Actions
+- Self-hosted serverless architecture
+- No raw visitor IP addresses stored by the counter
 
 ## Quick start
 
@@ -24,4 +55,6 @@ Counts are received requests, not individual visitors. GitHub's image proxy can 
 
 ## License
 
-MIT; retain the existing LICENSE from the original repository.
+This project is open-source software licensed under the [MIT License](LICENSE).
+
+Copyright © 2026 Jazzzzz.
