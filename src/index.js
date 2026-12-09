@@ -4,13 +4,65 @@
  *
  * Author: Jazzzzz
  * License: MIT
- * Version: 0.6.4
+ * Version: 0.7.0
  *
  * Core profile counter and statistics engine.
  */
 
-const VERSION = "0.6.4";
+const VERSION = "0.7.0";
 const PROJECT = "GitHub Profile Analytics";
+
+// Fixed-window budgets shared by all Worker locations through D1.
+// Constant scope keys keep the limiter table bounded; no visitor IP is stored here.
+const REQUEST_BUDGETS = Object.freeze({
+    counting: { minute: 60, day: 5000 },
+    reading: { minute: 120, day: 10000 },
+    login: { minute: 20, day: 300 }
+});
+
+async function reserveRequest(db, scope) {
+    const budget = REQUEST_BUDGETS[scope];
+    if (!budget) throw new Error('Unknown rate limit scope');
+    // All clock calculations use SQLite's clock in the same statement.
+    // The conditional UPSERT is atomic, including across Worker instances.
+    const row = await db.prepare(`
+        INSERT INTO api_request_budgets
+            (scope, minute_window, minute_count, day_window, day_count)
+        VALUES (?, unixepoch()/60, 1, unixepoch()/86400, 1)
+        ON CONFLICT(scope) DO UPDATE SET
+            minute_count = CASE WHEN excluded.minute_window > minute_window
+                THEN 1 ELSE minute_count + 1 END,
+            minute_window = MAX(minute_window, excluded.minute_window),
+            day_count = CASE WHEN excluded.day_window > day_window
+                THEN 1 ELSE day_count + 1 END,
+            day_window = MAX(day_window, excluded.day_window)
+        WHERE (excluded.minute_window > minute_window OR minute_count < ?)
+          AND (excluded.day_window > day_window OR day_count < ?)
+        RETURNING scope
+    `).bind(scope, budget.minute, budget.day).first();
+    return Boolean(row);
+}
+
+function rateLimited(scope) {
+    return Response.json({status:'error', code:'rate_limited',
+        message:'Service request budget reached. Try again later.',
+        scope, version:VERSION}, {status:429, headers:{
+        'Cache-Control':'no-store', 'X-App-Version':VERSION
+    }});
+}
+
+// Preserve route-specific CSP and the same-origin admin referrer policy.
+function secureResponse(response) {
+    const headers = new Headers(response.headers);
+    headers.set('X-Content-Type-Options','nosniff');
+    headers.set('X-Frame-Options','DENY');
+    headers.set('X-App-Version',VERSION);
+    headers.set('Strict-Transport-Security','max-age=31536000');
+    headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+    if (!headers.has('Referrer-Policy')) headers.set('Referrer-Policy','same-origin');
+    if (!headers.has('Content-Security-Policy')) headers.set('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
 
 function json(data, status = 200) {
     return Response.json(data, {
@@ -350,7 +402,7 @@ async function analytics(db, username, params) {
 function dashboard() {
     return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GitHub Profile Analytics</title><style>
     :root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--text:#e6edf3;--muted:#9ba7b5;--line:#30363d;--accent:#58a6ff}body.light{color-scheme:light;--bg:#f6f8fa;--panel:white;--text:#24292f;--muted:#57606a;--line:#d0d7de;--accent:#0969da}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui}main{max-width:1060px;margin:auto;padding:32px 20px}header,.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}h1{font-size:26px;margin:0}h2{font-size:17px}p,small{color:var(--muted)}a{color:var(--accent)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:20px 0}.panel,.metric{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:14px}.metric strong{display:block;font-size:27px;margin-top:8px}button,input,select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px}button{cursor:pointer}input{max-width:100%}#chart{display:flex;align-items:end;gap:3px;height:190px;border-bottom:1px solid var(--line);padding-top:8px}.day{flex:1;min-width:0;display:flex;align-items:end;gap:1px;height:100%}.bar{flex:1;border-radius:2px 2px 0 0}.accepted{background:#238636}.suppressed{background:#d29922}.legend{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:var(--muted)}#markdown{width:100%;margin:12px 0}#preview{max-width:100%}footer{color:var(--muted);margin-top:20px}form{display:flex;gap:8px;flex-wrap:wrap}#error{color:#f85149}
-    </style></head><body><main><header><div><h1>GitHub Profile Analytics</h1><p>v0.6.4 / Developed by Jazzzzz</p></div><button id="theme">Toggle theme</button></header><form id="form"><input id="user" value="Jazzzzz-hub" aria-label="GitHub username" required><select id="days" aria-label="Date range"><option>7</option><option selected>30</option><option>90</option></select><button>Load analytics</button></form><p id="error" role="alert"></p><div class="grid" id="metrics"></div><section class="panel"><div class="toolbar"><h2>Daily activity (UTC)</h2><button id="csv" disabled>Export CSV</button></div><p id="scale"></p><div id="chart" aria-label="Daily accepted and suppressed requests"></div><div class="legend"><span id="start"></span><span>Green: accepted / Gold: suppressed</span><span id="end"></span></div></section><section class="panel"><h2>Badge customiser</h2><form id="badgeform"><select id="label" aria-label="Badge label"><option>Profile Views</option><option>GitHub Views</option><option>Profile Hits</option><option>Profile Activity</option><option>Total Views</option><option>Accepted Views</option><option>Profile Requests</option><option>View Count</option><option value="custom">Custom Label</option></select><input id="customLabel" maxlength="40" placeholder="Enter custom label" aria-label="Custom badge label" hidden disabled><input id="color" type="color" value="#238636" aria-label="Badge colour"><select id="style" aria-label="Badge style"><option>flat</option><option>flat-square</option><option>for-the-badge</option></select><button>Preview</button></form><p><img id="preview" alt="Read-only badge preview"></p><input id="markdown" readonly aria-label="GitHub Markdown"><button id="copy">Copy Markdown</button><p>Preview and analytics requests never increment the counter.</p></section><footer>Counts represent cooldown-filtered requests, not unique visitors. GitHub caching may prevent requests from reaching the service. <a href="https://github.com/Jazzzzz-hub/github-profile-analytics">Source code</a></footer></main><script src="/dashboard.js"></script></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
+    </style></head><body><main><header><div><h1>GitHub Profile Analytics</h1><p>v0.7.0 / Developed by Jazzzzz</p></div><button id="theme">Toggle theme</button></header><form id="form"><input id="user" value="Jazzzzz-hub" aria-label="GitHub username" required><select id="days" aria-label="Date range"><option>7</option><option selected>30</option><option>90</option></select><button>Load analytics</button></form><p id="error" role="alert"></p><div class="grid" id="metrics"></div><section class="panel"><div class="toolbar"><h2>Daily activity (UTC)</h2><button id="csv" disabled>Export CSV</button></div><p id="scale"></p><div id="chart" aria-label="Daily accepted and suppressed requests"></div><div class="legend"><span id="start"></span><span>Green: accepted / Gold: suppressed</span><span id="end"></span></div></section><section class="panel"><h2>Badge customiser</h2><form id="badgeform"><select id="label" aria-label="Badge label"><option>Profile Views</option><option>GitHub Views</option><option>Profile Hits</option><option>Profile Activity</option><option>Total Views</option><option>Accepted Views</option><option>Profile Requests</option><option>View Count</option><option value="custom">Custom Label</option></select><input id="customLabel" maxlength="40" placeholder="Enter custom label" aria-label="Custom badge label" hidden disabled><input id="color" type="color" value="#238636" aria-label="Badge colour"><select id="style" aria-label="Badge style"><option>flat</option><option>flat-square</option><option>for-the-badge</option></select><button>Preview</button></form><p><img id="preview" alt="Read-only badge preview"></p><input id="markdown" readonly aria-label="GitHub Markdown"><button id="copy">Copy Markdown</button><p>Preview and analytics requests never increment the counter.</p></section><footer>Counts represent cooldown-filtered requests, not unique visitors. GitHub caching may prevent requests from reaching the service. <a href="https://github.com/Jazzzzz-hub/github-profile-analytics">Source code</a></footer></main><script src="/dashboard.js"></script></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
 }
 
 function dashboardScript() {
@@ -404,6 +456,7 @@ async function adminRoute(request,env,path,url) {
     if(path==='/admin/login') {
         if(request.method==='GET') return loginPage();
         if(request.method!=='POST') return adminPage('Method not allowed','',405);
+        if (!await reserveRequest(db, 'login')) return adminPage('Too many attempts','The service login budget is exhausted. Try again later.',429);
         const password=await readPassword(request); if(password===null) return loginPage('Invalid login request.',400);
         const identifier=await mac(secret,'login:'+ (request.headers.get('CF-Connecting-IP') || 'unknown'));
         // Reserve an attempt atomically before checking the password. A fifth failure blocks further attempts.
@@ -485,6 +538,7 @@ async function adminRoute(request,env,path,url) {
     }
     if(path!=='/admin' || request.method!=='GET') return adminPage('Not found','This operation is not available.',404);
     await db.prepare('DELETE FROM admin_sessions WHERE expires_at<=? OR last_activity_at<=?').bind(now,now-1800).run();
+    await db.prepare('DELETE FROM admin_login_attempts WHERE identifier_hash IN (SELECT identifier_hash FROM admin_login_attempts WHERE last_attempt_at<=? AND blocked_until<=? LIMIT 100)').bind(now-86400,now).run();
     const [profiles,audit,integrity,sessions] = await db.batch([
         db.prepare('SELECT username,total_views,cooldown_seconds FROM profiles ORDER BY username LIMIT 100'),
         db.prepare('SELECT action,target_username,details,created_at FROM admin_audit_logs ORDER BY id DESC LIMIT 30'),
@@ -518,9 +572,9 @@ async function adminRoute(request,env,path,url) {
 
 }
 
-export default {
-    async fetch(request, env) {
+async function routeRequest(request, env) {
         try {
+            if (request.url.length > 2048) return json({status:"error",message:"Request URL too long."},414);
             const url = new URL(request.url);
             const path = url.pathname.replace(/\/+$/, "") || "/";
 
@@ -559,6 +613,7 @@ export default {
             }
 
             if (path === "/health") {
+                if (!await reserveRequest(env.DB, "reading")) return rateLimited("reading");
                 const result = await env.DB
                     .prepare("SELECT 1 AS connected")
                     .first();
@@ -593,6 +648,9 @@ export default {
                 }, 400);
             }
 
+            const scope = action === "count" || action === "live" ? "counting" : "reading";
+            if (!await reserveRequest(env.DB, scope)) return rateLimited(scope);
+
             if (action === "count") {
                 return await countView(env.DB, username);
             }
@@ -617,5 +675,10 @@ export default {
                 message: "Internal server error."
             }, 500);
         }
+    }
+
+export default {
+    async fetch(request, env) {
+        return secureResponse(await routeRequest(request, env));
     }
 };
