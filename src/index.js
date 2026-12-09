@@ -4,12 +4,12 @@
  *
  * Author: Jazzzzz
  * License: MIT
- * Version: 0.5.1
+ * Version: 0.6.1
  *
  * Core profile counter and statistics engine.
  */
 
-const VERSION = "0.5.1";
+const VERSION = "0.6.1";
 const PROJECT = "GitHub Profile Analytics";
 
 function json(data, status = 200) {
@@ -350,7 +350,7 @@ async function analytics(db, username, params) {
 function dashboard() {
     return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GitHub Profile Analytics</title><style>
     :root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--text:#e6edf3;--muted:#9ba7b5;--line:#30363d;--accent:#58a6ff}body.light{color-scheme:light;--bg:#f6f8fa;--panel:white;--text:#24292f;--muted:#57606a;--line:#d0d7de;--accent:#0969da}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui}main{max-width:1060px;margin:auto;padding:32px 20px}header,.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}h1{font-size:26px;margin:0}h2{font-size:17px}p,small{color:var(--muted)}a{color:var(--accent)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:20px 0}.panel,.metric{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:14px}.metric strong{display:block;font-size:27px;margin-top:8px}button,input,select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px}button{cursor:pointer}input{max-width:100%}#chart{display:flex;align-items:end;gap:3px;height:190px;border-bottom:1px solid var(--line);padding-top:8px}.day{flex:1;min-width:0;display:flex;align-items:end;gap:1px;height:100%}.bar{flex:1;border-radius:2px 2px 0 0}.accepted{background:#238636}.suppressed{background:#d29922}.legend{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:var(--muted)}#markdown{width:100%;margin:12px 0}#preview{max-width:100%}footer{color:var(--muted);margin-top:20px}form{display:flex;gap:8px;flex-wrap:wrap}#error{color:#f85149}
-    </style></head><body><main><header><div><h1>GitHub Profile Analytics</h1><p>v0.5.1 / Developed by Jazzzzz</p></div><button id="theme">Toggle theme</button></header><form id="form"><input id="user" value="Jazzzzz-hub" aria-label="GitHub username" required><select id="days" aria-label="Date range"><option>7</option><option selected>30</option><option>90</option></select><button>Load analytics</button></form><p id="error" role="alert"></p><div class="grid" id="metrics"></div><section class="panel"><div class="toolbar"><h2>Daily activity (UTC)</h2><button id="csv" disabled>Export CSV</button></div><p id="scale"></p><div id="chart" aria-label="Daily accepted and suppressed requests"></div><div class="legend"><span id="start"></span><span>Green: accepted / Gold: suppressed</span><span id="end"></span></div></section><section class="panel"><h2>Badge customiser</h2><form id="badgeform"><select id="label" aria-label="Badge label"><option>Profile Views</option><option>GitHub Views</option><option>Profile Hits</option><option>Profile Activity</option><option>Total Views</option><option>Accepted Views</option><option>Profile Requests</option><option>View Count</option><option value="custom">Custom Label</option></select><input id="customLabel" maxlength="40" placeholder="Enter custom label" aria-label="Custom badge label" hidden disabled><input id="color" type="color" value="#238636" aria-label="Badge colour"><select id="style" aria-label="Badge style"><option>flat</option><option>flat-square</option><option>for-the-badge</option></select><button>Preview</button></form><p><img id="preview" alt="Read-only badge preview"></p><input id="markdown" readonly aria-label="GitHub Markdown"><button id="copy">Copy Markdown</button><p>Preview and analytics requests never increment the counter.</p></section><footer>Counts represent cooldown-filtered requests, not unique visitors. GitHub caching may prevent requests from reaching the service. <a href="https://github.com/Jazzzzz-hub/github-profile-analytics">Source code</a></footer></main><script src="/dashboard.js"></script></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
+    </style></head><body><main><header><div><h1>GitHub Profile Analytics</h1><p>v0.6.1 / Developed by Jazzzzz</p></div><button id="theme">Toggle theme</button></header><form id="form"><input id="user" value="Jazzzzz-hub" aria-label="GitHub username" required><select id="days" aria-label="Date range"><option>7</option><option selected>30</option><option>90</option></select><button>Load analytics</button></form><p id="error" role="alert"></p><div class="grid" id="metrics"></div><section class="panel"><div class="toolbar"><h2>Daily activity (UTC)</h2><button id="csv" disabled>Export CSV</button></div><p id="scale"></p><div id="chart" aria-label="Daily accepted and suppressed requests"></div><div class="legend"><span id="start"></span><span>Green: accepted / Gold: suppressed</span><span id="end"></span></div></section><section class="panel"><h2>Badge customiser</h2><form id="badgeform"><select id="label" aria-label="Badge label"><option>Profile Views</option><option>GitHub Views</option><option>Profile Hits</option><option>Profile Activity</option><option>Total Views</option><option>Accepted Views</option><option>Profile Requests</option><option>View Count</option><option value="custom">Custom Label</option></select><input id="customLabel" maxlength="40" placeholder="Enter custom label" aria-label="Custom badge label" hidden disabled><input id="color" type="color" value="#238636" aria-label="Badge colour"><select id="style" aria-label="Badge style"><option>flat</option><option>flat-square</option><option>for-the-badge</option></select><button>Preview</button></form><p><img id="preview" alt="Read-only badge preview"></p><input id="markdown" readonly aria-label="GitHub Markdown"><button id="copy">Copy Markdown</button><p>Preview and analytics requests never increment the counter.</p></section><footer>Counts represent cooldown-filtered requests, not unique visitors. GitHub caching may prevent requests from reaching the service. <a href="https://github.com/Jazzzzz-hub/github-profile-analytics">Source code</a></footer></main><script src="/dashboard.js"></script></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
 }
 
 function dashboardScript() {
@@ -361,11 +361,78 @@ function dashboardScript() {
     return new Response(code,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 }
 
+const ADMIN_COOKIE = '__Host-gpa_admin';
+const encoder = new TextEncoder();
+const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+async function mac(secret, value) {
+    const key = await crypto.subtle.importKey('raw', encoder.encode(secret), {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
+    return hex(await crypto.subtle.sign('HMAC', key, encoder.encode(value)));
+}
+function equal(a,b) {
+    if (a.length !== b.length) return false;
+    let diff=0; for(let i=0;i<a.length;i++) diff |= a.charCodeAt(i)^b.charCodeAt(i);
+    return diff===0;
+}
+const adminHeaders = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
+function adminPage(title, body, status=200) {
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{background:#0d1117;color:#e6edf3;font:16px system-ui;max-width:800px;margin:60px auto;padding:20px}section{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:24px}input,button{font:inherit;padding:12px;margin:8px 0;border-radius:6px;border:1px solid #484f58}input{background:#0d1117;color:white;max-width:90%}button{background:#238636;color:white;cursor:pointer}a{color:#58a6ff}table{width:100%;text-align:left}td,th{padding:10px;border-bottom:1px solid #30363d}small{color:#8b949e}</style><h1>${title}</h1><section>${body}</section><p><small>GitHub Profile Analytics ${VERSION} · Jazzzzz</small></p></html>`,{status,headers:{...adminHeaders,'Content-Type':'text/html; charset=utf-8'}});
+}
+function loginPage(message='', status=200) {
+    return adminPage('Administrator login',`<p>${message || 'Sign in to the private administration centre.'}</p><form method="post" action="/admin/login"><label for="password">Password</label><br><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"><br><button type="submit">Sign in</button></form><p><a href="/dashboard">Public analytics</a></p>`,status);
+}
+function adminRedirect(location,cookie) {
+    const headers={...adminHeaders,Location:location}; if(cookie) headers['Set-Cookie']=cookie;
+    return new Response(null,{status:303,headers});
+}
+function sessionCookie(value, age) { return `${ADMIN_COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`; }
+async function readPassword(request) {
+    if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded') || !request.body) return null;
+    const reader=request.body.getReader(); let size=0; let body=''; const decoder=new TextDecoder();
+    while(true){const {done,value}=await reader.read(); if(done) break; size+=value.length; if(size>4096){await reader.cancel(); return null;} body+=decoder.decode(value,{stream:true});}
+    body+=decoder.decode(); const password=new URLSearchParams(body).get('password'); return password && password.length<=256 ? password : null;
+}
+async function adminRoute(request,env,path,url) {
+    if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length<20 || !env.SESSION_SECRET || env.SESSION_SECRET.length<43) return adminPage('Administration unavailable','Secure configuration is incomplete.',503);
+    const db=env.DB, now=Math.floor(Date.now()/1000), secret=env.SESSION_SECRET;
+    if(request.method==='POST' && request.headers.get('Origin')!==url.origin) return adminPage('Forbidden','Invalid request origin.',403);
+    if(path==='/admin/login') {
+        if(request.method==='GET') return loginPage();
+        if(request.method!=='POST') return adminPage('Method not allowed','',405);
+        const password=await readPassword(request); if(password===null) return loginPage('Invalid login request.',400);
+        const identifier=await mac(secret,'login:'+ (request.headers.get('CF-Connecting-IP') || 'unknown'));
+        // Reserve an attempt atomically before checking the password. A fifth failure blocks further attempts.
+        const attempt=await db.prepare(`INSERT INTO admin_login_attempts(identifier_hash,failed_attempts,first_attempt_at,last_attempt_at,blocked_until) VALUES (?,1,?,?,0)
+        ON CONFLICT(identifier_hash) DO UPDATE SET failed_attempts=CASE WHEN first_attempt_at<=? THEN 1 ELSE failed_attempts+1 END, first_attempt_at=CASE WHEN first_attempt_at<=? THEN excluded.first_attempt_at ELSE first_attempt_at END,last_attempt_at=excluded.last_attempt_at,blocked_until=CASE WHEN first_attempt_at>? AND failed_attempts>=4 THEN ? ELSE 0 END WHERE blocked_until<=? RETURNING failed_attempts`).bind(identifier,now,now,now-900,now-900,now-900,now+900,now).first();
+        if(!attempt) return loginPage('Too many attempts. Try again later.',429);
+        if(!equal(await mac(secret,'password:'+password),await mac(secret,'password:'+env.ADMIN_PASSWORD))) return loginPage('Invalid password.',401);
+        const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+        const signature=await mac(secret,'cookie:'+token), hash=await mac(secret,'session:'+token);
+        await db.batch([db.prepare('DELETE FROM admin_login_attempts WHERE identifier_hash=?').bind(identifier),db.prepare('DELETE FROM admin_sessions WHERE expires_at<=? OR last_activity_at<=?').bind(now,now-1800),db.prepare('INSERT INTO admin_sessions(session_hash,created_at,expires_at,last_activity_at) VALUES (?,?,?,?)').bind(hash,now,now+28800,now),db.prepare("INSERT INTO admin_audit_logs(action) VALUES ('login')")]);
+        return adminRedirect('/admin',sessionCookie(token+'.'+signature,28800));
+    }
+    const cookie=(request.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(ADMIN_COOKIE+'='))?.slice(ADMIN_COOKIE.length+1)||'';
+    const match=cookie.match(/^([a-f0-9]{64})\.([a-f0-9]{64})$/);
+    if(!match || !equal(match[2],await mac(secret,'cookie:'+match[1]))) return adminRedirect('/admin/login');
+    const hash=await mac(secret,'session:'+match[1]);
+    const session=await db.prepare('UPDATE admin_sessions SET last_activity_at=MAX(last_activity_at,?) WHERE session_hash=? AND expires_at>? AND last_activity_at>? RETURNING session_hash').bind(now,hash,now,now-1800).first();
+    if(!session) return adminRedirect('/admin/login',sessionCookie('',0));
+    if(path==='/admin/logout' && request.method==='POST') {
+        await db.batch([db.prepare('DELETE FROM admin_sessions WHERE session_hash=?').bind(hash),db.prepare("INSERT INTO admin_audit_logs(action) VALUES ('logout')")]);
+        return adminRedirect('/admin/login',sessionCookie('',0));
+    }
+    if(path!=='/admin' || request.method!=='GET') return adminPage('Not found','This operation is not available.',404);
+    const profiles=await db.prepare('SELECT username,total_views,cooldown_seconds FROM profiles ORDER BY username LIMIT 100').all();
+    const rows=profiles.results.map(p=>`<tr><td>${escapeXml(p.username)}</td><td>${Number(p.total_views)}</td><td>${Number(p.cooldown_seconds)}s</td></tr>`).join('');
+    return adminPage('Administration Centre',`<p>Authenticated · Read-only verification stage</p><table><thead><tr><th>Profile</th><th>Accepted views</th><th>Cooldown</th></tr></thead><tbody>${rows}</tbody></table><p><a href="/dashboard">Public analytics</a></p><form method="post" action="/admin/logout"><button type="submit">Sign out</button></form>`);
+}
+
 export default {
     async fetch(request, env) {
         try {
             const url = new URL(request.url);
             const path = url.pathname.replace(/\/+$/, "") || "/";
+
+            if (path === "/admin" || path.startsWith("/admin/")) return await adminRoute(request, env, path, url);
 
             if (request.method !== "GET") {
                 return json({
@@ -393,7 +460,8 @@ export default {
                         badge: "/api/badge/{username}",
                         live: "/api/live/{username}",
                         analytics: "/api/analytics/{username}?days=30",
-                        dashboard: "/dashboard"
+                        dashboard: "/dashboard",
+                        admin: "/admin"
                     }
                 });
             }
