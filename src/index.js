@@ -4,12 +4,12 @@
  *
  * Author: Jazzzzz
  * License: MIT
- * Version: 0.6.2
+ * Version: 0.6.3
  *
  * Core profile counter and statistics engine.
  */
 
-const VERSION = "0.6.2";
+const VERSION = "0.6.3";
 const PROJECT = "GitHub Profile Analytics";
 
 function json(data, status = 200) {
@@ -70,13 +70,13 @@ async function countView(db, username) {
                 p.id,
                 ?,
                 CASE
-                    WHEN c.last_counted_at IS NULL
+                    WHEN p.cooldown_seconds = 0 OR c.last_counted_at IS NULL
                     OR ? - c.last_counted_at
                         >= p.cooldown_seconds
                     THEN 1 ELSE 0
                 END,
                 CASE
-                    WHEN c.last_counted_at IS NOT NULL
+                    WHEN p.cooldown_seconds > 0 AND c.last_counted_at IS NOT NULL
                     AND ? - c.last_counted_at
                         < p.cooldown_seconds
                     THEN 1 ELSE 0
@@ -99,14 +99,14 @@ async function countView(db, username) {
                 total_views = total_views + 1,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
-            AND NOT EXISTS (
+            AND (cooldown_seconds = 0 OR NOT EXISTS (
                 SELECT 1
                 FROM request_cooldowns c
                 WHERE c.profile_id = profiles.id
                 AND c.request_hash = ?
                 AND ? - c.last_counted_at
                     < profiles.cooldown_seconds
-            )
+            ))
             RETURNING id
         `).bind(profile.id, cooldownKey, epoch),
 
@@ -121,8 +121,8 @@ async function countView(db, username) {
             WHERE id = ?
             ON CONFLICT (profile_id, request_hash)
             DO UPDATE SET
-                last_counted_at = excluded.last_counted_at
-            WHERE excluded.last_counted_at
+                last_counted_at = MAX(request_cooldowns.last_counted_at, excluded.last_counted_at)
+            WHERE (SELECT cooldown_seconds FROM profiles WHERE id = excluded.profile_id) = 0 OR excluded.last_counted_at
                 - request_cooldowns.last_counted_at
                 >= (
                     SELECT cooldown_seconds
@@ -140,8 +140,8 @@ async function countView(db, username) {
                 d.suppressed_views AS today_suppressed,
                 MAX(
                     0,
-                    p.cooldown_seconds
-                    - (? - c.last_counted_at)
+                    CASE WHEN p.cooldown_seconds = 0 THEN 0 ELSE p.cooldown_seconds
+                    - (? - c.last_counted_at) END
                 ) AS cooldown_remaining
             FROM profiles p
             JOIN daily_stats d
@@ -164,7 +164,7 @@ async function countView(db, username) {
         total_views: stats.total_views,
         today_views: stats.today_views,
         today_suppressed: stats.today_suppressed,
-        counting_mode: "cooldown",
+        counting_mode: stats.cooldown_seconds === 0 ? "total" : "cooldown",
         cooldown_seconds: stats.cooldown_seconds,
         cooldown_remaining: stats.cooldown_remaining,
         endpoint: "count",
@@ -202,7 +202,7 @@ async function getStats(db, username) {
         today_views: stats?.views ?? 0,
         today_suppressed: stats?.suppressed_views ?? 0,
         cooldown_seconds: profile.cooldown_seconds,
-        counting_mode: "cooldown",
+        counting_mode: profile.cooldown_seconds === 0 ? "total" : "cooldown",
         created_at: profile.created_at,
         updated_at: profile.updated_at
     });
@@ -344,19 +344,19 @@ async function analytics(db, username, params) {
     const map = new Map(result[2].results.map(r=>[r.stat_date,r]));
     const series = Array.from({length:days},(_,i)=> {const day=date(i-days+1); const row=map.get(day); return {date:day,views:row?.views??0,suppressed:row?.suppressed_views??0};});
     const sum = n => Array.from({length:n},(_,i)=>map.get(date(-i))?.views??0).reduce((a,b)=>a+b,0);
-    return json({status:"success",endpoint:"analytics",version:VERSION,username:profile.username,timezone:"UTC",counting_mode:"cooldown",cooldown_seconds:profile.cooldown_seconds,total_views:profile.total_views,total_suppressed:result[1].results[0].suppressed,today_views:sum(1),last_7_days:sum(7),last_30_days:sum(30),days,series});
+    return json({status:"success",endpoint:"analytics",version:VERSION,username:profile.username,timezone:"UTC",counting_mode:profile.cooldown_seconds===0?"total":"cooldown",cooldown_seconds:profile.cooldown_seconds,total_views:profile.total_views,total_suppressed:result[1].results[0].suppressed,today_views:sum(1),last_7_days:sum(7),last_30_days:sum(30),days,series});
 }
 
 function dashboard() {
     return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GitHub Profile Analytics</title><style>
     :root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--text:#e6edf3;--muted:#9ba7b5;--line:#30363d;--accent:#58a6ff}body.light{color-scheme:light;--bg:#f6f8fa;--panel:white;--text:#24292f;--muted:#57606a;--line:#d0d7de;--accent:#0969da}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui}main{max-width:1060px;margin:auto;padding:32px 20px}header,.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}h1{font-size:26px;margin:0}h2{font-size:17px}p,small{color:var(--muted)}a{color:var(--accent)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:20px 0}.panel,.metric{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:14px}.metric strong{display:block;font-size:27px;margin-top:8px}button,input,select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px}button{cursor:pointer}input{max-width:100%}#chart{display:flex;align-items:end;gap:3px;height:190px;border-bottom:1px solid var(--line);padding-top:8px}.day{flex:1;min-width:0;display:flex;align-items:end;gap:1px;height:100%}.bar{flex:1;border-radius:2px 2px 0 0}.accepted{background:#238636}.suppressed{background:#d29922}.legend{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:var(--muted)}#markdown{width:100%;margin:12px 0}#preview{max-width:100%}footer{color:var(--muted);margin-top:20px}form{display:flex;gap:8px;flex-wrap:wrap}#error{color:#f85149}
-    </style></head><body><main><header><div><h1>GitHub Profile Analytics</h1><p>v0.6.2 / Developed by Jazzzzz</p></div><button id="theme">Toggle theme</button></header><form id="form"><input id="user" value="Jazzzzz-hub" aria-label="GitHub username" required><select id="days" aria-label="Date range"><option>7</option><option selected>30</option><option>90</option></select><button>Load analytics</button></form><p id="error" role="alert"></p><div class="grid" id="metrics"></div><section class="panel"><div class="toolbar"><h2>Daily activity (UTC)</h2><button id="csv" disabled>Export CSV</button></div><p id="scale"></p><div id="chart" aria-label="Daily accepted and suppressed requests"></div><div class="legend"><span id="start"></span><span>Green: accepted / Gold: suppressed</span><span id="end"></span></div></section><section class="panel"><h2>Badge customiser</h2><form id="badgeform"><select id="label" aria-label="Badge label"><option>Profile Views</option><option>GitHub Views</option><option>Profile Hits</option><option>Profile Activity</option><option>Total Views</option><option>Accepted Views</option><option>Profile Requests</option><option>View Count</option><option value="custom">Custom Label</option></select><input id="customLabel" maxlength="40" placeholder="Enter custom label" aria-label="Custom badge label" hidden disabled><input id="color" type="color" value="#238636" aria-label="Badge colour"><select id="style" aria-label="Badge style"><option>flat</option><option>flat-square</option><option>for-the-badge</option></select><button>Preview</button></form><p><img id="preview" alt="Read-only badge preview"></p><input id="markdown" readonly aria-label="GitHub Markdown"><button id="copy">Copy Markdown</button><p>Preview and analytics requests never increment the counter.</p></section><footer>Counts represent cooldown-filtered requests, not unique visitors. GitHub caching may prevent requests from reaching the service. <a href="https://github.com/Jazzzzz-hub/github-profile-analytics">Source code</a></footer></main><script src="/dashboard.js"></script></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
+    </style></head><body><main><header><div><h1>GitHub Profile Analytics</h1><p>v0.6.3 / Developed by Jazzzzz</p></div><button id="theme">Toggle theme</button></header><form id="form"><input id="user" value="Jazzzzz-hub" aria-label="GitHub username" required><select id="days" aria-label="Date range"><option>7</option><option selected>30</option><option>90</option></select><button>Load analytics</button></form><p id="error" role="alert"></p><div class="grid" id="metrics"></div><section class="panel"><div class="toolbar"><h2>Daily activity (UTC)</h2><button id="csv" disabled>Export CSV</button></div><p id="scale"></p><div id="chart" aria-label="Daily accepted and suppressed requests"></div><div class="legend"><span id="start"></span><span>Green: accepted / Gold: suppressed</span><span id="end"></span></div></section><section class="panel"><h2>Badge customiser</h2><form id="badgeform"><select id="label" aria-label="Badge label"><option>Profile Views</option><option>GitHub Views</option><option>Profile Hits</option><option>Profile Activity</option><option>Total Views</option><option>Accepted Views</option><option>Profile Requests</option><option>View Count</option><option value="custom">Custom Label</option></select><input id="customLabel" maxlength="40" placeholder="Enter custom label" aria-label="Custom badge label" hidden disabled><input id="color" type="color" value="#238636" aria-label="Badge colour"><select id="style" aria-label="Badge style"><option>flat</option><option>flat-square</option><option>for-the-badge</option></select><button>Preview</button></form><p><img id="preview" alt="Read-only badge preview"></p><input id="markdown" readonly aria-label="GitHub Markdown"><button id="copy">Copy Markdown</button><p>Preview and analytics requests never increment the counter.</p></section><footer>Counts represent cooldown-filtered requests, not unique visitors. GitHub caching may prevent requests from reaching the service. <a href="https://github.com/Jazzzzz-hub/github-profile-analytics">Source code</a></footer></main><script src="/dashboard.js"></script></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
 }
 
 function dashboardScript() {
     const code = String.raw`const $=id=>document.getElementById(id);let data=null;let active="Jazzzzz-hub";let requestId=0;
     function preview(){const label=$("label").value==="custom"?($("customLabel").value.trim()||"Profile Views"):$("label").value;const q=new URLSearchParams({label,color:$("color").value.slice(1),style:$("style").value});const path=encodeURIComponent(active)+"?"+q;$("preview").src="/api/badge/"+path;$("markdown").value="![Profile Views]("+location.origin+"/api/live/"+path+")";}
-    async function load(){const id=++requestId;$("error").textContent="";$("csv").disabled=true;try{const res=await fetch("/api/analytics/"+encodeURIComponent($("user").value.trim())+"?days="+$("days").value);const d=await res.json();if(id!==requestId)return;if(!res.ok)throw Error(d.message||"Unable to load analytics");data=d;active=d.username;$("metrics").replaceChildren();for(const [label,val] of [["Lifetime accepted",d.total_views],["Today",d.today_views],["Last 7 days",d.last_7_days],["Last 30 days",d.last_30_days],["Lifetime suppressed",d.total_suppressed],["Cooldown",d.cooldown_seconds+"s"]]){const box=document.createElement("div");box.className="metric";const title=document.createElement("small");title.textContent=label;const value=document.createElement("strong");value.textContent=val;box.append(title,value);$("metrics").append(box)}const max=Math.max(1,...d.series.map(x=>Math.max(x.views,x.suppressed)));$("scale").textContent="Chart maximum: "+max+" requests per day";$("chart").replaceChildren();for(const row of d.series){const day=document.createElement("div");day.className="day";day.title=row.date+": "+row.views+" accepted, "+row.suppressed+" suppressed";for(const [key,cls] of [["views","accepted"],["suppressed","suppressed"]]){const bar=document.createElement("div");bar.className="bar "+cls;bar.style.height=(row[key]/max*100)+"%";day.append(bar)}$("chart").append(day)}$("start").textContent=d.series[0].date;$("end").textContent=d.series.at(-1).date;$("csv").disabled=false;preview()}catch(e){if(id===requestId){data=null;$("metrics").replaceChildren();$("chart").replaceChildren();$("error").textContent=e.message}}}
+    async function load(){const id=++requestId;$("error").textContent="";$("csv").disabled=true;try{const res=await fetch("/api/analytics/"+encodeURIComponent($("user").value.trim())+"?days="+$("days").value);const d=await res.json();if(id!==requestId)return;if(!res.ok)throw Error(d.message||"Unable to load analytics");data=d;active=d.username;$("metrics").replaceChildren();for(const [label,val] of [["Lifetime accepted",d.total_views],["Today",d.today_views],["Last 7 days",d.last_7_days],["Last 30 days",d.last_30_days],["Lifetime suppressed",d.total_suppressed],["Counting mode",d.cooldown_seconds===0?"Total":d.cooldown_seconds+"s cooldown"]]){const box=document.createElement("div");box.className="metric";const title=document.createElement("small");title.textContent=label;const value=document.createElement("strong");value.textContent=val;box.append(title,value);$("metrics").append(box)}const max=Math.max(1,...d.series.map(x=>Math.max(x.views,x.suppressed)));$("scale").textContent="Chart maximum: "+max+" requests per day";$("chart").replaceChildren();for(const row of d.series){const day=document.createElement("div");day.className="day";day.title=row.date+": "+row.views+" accepted, "+row.suppressed+" suppressed";for(const [key,cls] of [["views","accepted"],["suppressed","suppressed"]]){const bar=document.createElement("div");bar.className="bar "+cls;bar.style.height=(row[key]/max*100)+"%";day.append(bar)}$("chart").append(day)}$("start").textContent=d.series[0].date;$("end").textContent=d.series.at(-1).date;$("csv").disabled=false;preview()}catch(e){if(id===requestId){data=null;$("metrics").replaceChildren();$("chart").replaceChildren();$("error").textContent=e.message}}}
     $("label").onchange=()=>{const custom=$("label").value==="custom";$("customLabel").hidden=!custom;$("customLabel").disabled=!custom;if(custom)$("customLabel").focus();preview()};$("customLabel").oninput=preview;$("form").onsubmit=e=>{e.preventDefault();load()};$("badgeform").onsubmit=e=>{e.preventDefault();preview()};$("theme").onclick=()=>document.body.classList.toggle("light");$("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("markdown").value);$("copy").textContent="Copied"}catch{$("markdown").select()}};$("csv").onclick=()=>{if(!data)return;const csv=["date,accepted,suppressed",...data.series.map(x=>[x.date,x.views,x.suppressed].join(","))].join("\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));const a=document.createElement("a");a.href=url;a.download="profile-analytics.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};load();`;
     return new Response(code,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 }
@@ -375,7 +375,7 @@ function equal(a,b) {
 }
 const adminHeaders = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
 function adminPage(title, body, status=200) {
-    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{background:#0d1117;color:#e6edf3;font:16px system-ui;max-width:1100px;margin:40px auto;padding:20px}section{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:24px}input,button,select{font:inherit;padding:12px;margin:8px 0;border-radius:6px;border:1px solid #484f58}input,select{background:#0d1117;color:white;max-width:90%}section{overflow-x:auto}td{overflow-wrap:anywhere}button{background:#238636;color:white;cursor:pointer}a{color:#58a6ff}table{width:100%;text-align:left}td,th{padding:10px;border-bottom:1px solid #30363d}small{color:#8b949e}</style><h1>${title}</h1><section>${body}</section><p><small>GitHub Profile Analytics ${VERSION} · Jazzzzz</small></p></html>`,{status,headers:{...adminHeaders,'Content-Type':'text/html; charset=utf-8'}});
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{background:#0d1117;color:#e6edf3;font:16px system-ui;max-width:1100px;margin:40px auto;padding:20px}section{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:24px}input,button,select{font:inherit;padding:12px;margin:8px 0;border-radius:6px;border:1px solid #484f58}input,select{background:#0d1117;color:white;max-width:90%}section{overflow-x:auto}td{overflow-wrap:anywhere}button{background:#238636;color:white;cursor:pointer}button.danger{background:#a12b35} @media(max-width:600px){body{padding:10px;margin:10px auto}section{padding:12px}td,th{padding:6px}input,select{max-width:95%}}a{color:#58a6ff}table{width:100%;text-align:left}td,th{padding:10px;border-bottom:1px solid #30363d}small{color:#8b949e}</style><h1>${title}</h1><section>${body}</section><p><small>GitHub Profile Analytics ${VERSION} · Jazzzzz</small></p></html>`,{status,headers:{...adminHeaders,'Content-Type':'text/html; charset=utf-8'}});
 }
 function loginPage(message='', status=200) {
     return adminPage('Administrator login',`<p>${message || 'Sign in to the private administration centre.'}</p><form method="post" action="/admin/login"><label for="password">Password</label><br><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"><br><button type="submit">Sign in</button></form><p><a href="/dashboard">Public analytics</a></p>`,status);
@@ -422,11 +422,13 @@ async function adminRoute(request,env,path,url) {
     const hash=await mac(secret,'session:'+match[1]);
     const session=await db.prepare('UPDATE admin_sessions SET last_activity_at=MAX(last_activity_at,?) WHERE session_hash=? AND expires_at>? AND last_activity_at>? RETURNING session_hash').bind(now,hash,now,now-1800).first();
     if(!session) return adminRedirect('/admin/login',sessionCookie('',0));
+    const csrf = await mac(secret, 'admin-csrf:' + hash);
     if(path==='/admin/logout' && request.method==='POST') {
+        const form = await readAdminForm(request);
+        if (!form || !equal(form.get('csrf') || '', csrf)) return adminPage('Forbidden','Invalid form token.',403);
         await db.batch([db.prepare('DELETE FROM admin_sessions WHERE session_hash=?').bind(hash),db.prepare("INSERT INTO admin_audit_logs(action) VALUES ('logout')")]);
         return adminRedirect('/admin/login',sessionCookie('',0));
     }
-    const csrf = await mac(secret, 'admin-csrf:' + hash);
     if (path === '/admin/profiles' && request.method === 'POST') {
         const form = await readAdminForm(request);
         if (!form || !equal(form.get('csrf') || '', csrf)) {
@@ -437,8 +439,8 @@ async function adminRoute(request,env,path,url) {
         const raw = form.get('cooldown') || '';
         const cooldown = Number(raw);
         if (!validUsername(username) || !/^[0-9]+$/.test(raw) ||
-            !Number.isInteger(cooldown) || cooldown < 10 || cooldown > 3600) {
-            return adminPage('Invalid settings', '<p>Use a valid GitHub username and a cooldown between 10 and 3600 seconds.</p><a href="/admin">Return to administration</a>', 400);
+            !Number.isInteger(cooldown) || (cooldown !== 0 && cooldown < 10) || cooldown > 3600) {
+            return adminPage('Invalid settings', '<p>Use a valid GitHub username and total mode (0) or a cooldown between 10 and 3600 seconds.</p><a href="/admin">Return to administration</a>', 400);
         }
         if (action === 'register') {
             // The unique constraint rejects duplicate names, including case variants.
@@ -449,26 +451,53 @@ async function adminRoute(request,env,path,url) {
             if (!result[0].results.length) return adminPage('Profile already registered','<a href="/admin">Return to administration</a>',409);
         } else if (action === 'settings') {
             const result = await db.batch([
-                db.prepare('UPDATE profiles SET cooldown_seconds=?,updated_at=CURRENT_TIMESTAMP WHERE username=? RETURNING id').bind(cooldown,username),
-                db.prepare("INSERT INTO admin_audit_logs(action,target_username,details) SELECT 'cooldown_updated',?,? WHERE changes()=1").bind(username,JSON.stringify({cooldown_seconds:cooldown}))
+                db.prepare("INSERT INTO admin_audit_logs(action,target_username,details) SELECT 'cooldown_updated',username,json_object('previous_cooldown',cooldown_seconds,'new_cooldown',?) FROM profiles WHERE username=? AND cooldown_seconds<>?").bind(cooldown,username,cooldown),
+                db.prepare('UPDATE profiles SET cooldown_seconds=?,updated_at=CURRENT_TIMESTAMP WHERE username=? AND cooldown_seconds<>?').bind(cooldown,username,cooldown),
+                db.prepare('SELECT id FROM profiles WHERE username=?').bind(username)
             ]);
-            if (!result[0].results.length) return adminPage('Profile not found','<a href="/admin">Return to administration</a>',404);
+            if (!result[2].results.length) return adminPage('Profile not found','<a href="/admin">Return to administration</a>',404);
         } else return adminPage('Invalid action','<a href="/admin">Return to administration</a>',400);
         return adminRedirect('/admin');
     }
+    if (path === '/admin/sessions' && request.method === 'POST') {
+        const form = await readAdminForm(request);
+        if (!form || !equal(form.get('csrf') || '', csrf)) return adminPage('Forbidden','Invalid form token.',403);
+        if (form.get('action') !== 'revoke_others') return adminPage('Invalid action','',400);
+        await db.batch([
+            db.prepare('DELETE FROM admin_sessions WHERE session_hash<>?').bind(hash),
+            db.prepare("INSERT INTO admin_audit_logs(action,details) VALUES ('sessions_revoked',json_object('removed',changes()))")
+        ]);
+        return adminRedirect('/admin');
+    }
+    if (path === '/admin/reset' && request.method === 'POST') {
+        const form = await readAdminForm(request);
+        if (!form || !equal(form.get('csrf') || '', csrf)) return adminPage('Forbidden','Invalid form token.',403);
+        const username = form.get('username') || '';
+        if (!validUsername(username) || form.get('confirmation') !== username) return adminPage('Confirmation required','Type the exact profile username. <a href="/admin">Return</a>',400);
+        const result = await db.batch([
+            db.prepare("INSERT INTO admin_audit_logs(action,target_username,details) SELECT 'statistics_reset',username,json_object('previous_views',total_views,'previous_suppressed',(SELECT COALESCE(SUM(suppressed_views),0) FROM daily_stats WHERE profile_id=profiles.id)) FROM profiles WHERE username=?").bind(username),
+            db.prepare('DELETE FROM daily_stats WHERE profile_id=(SELECT id FROM profiles WHERE username=?)').bind(username),
+            db.prepare('DELETE FROM request_cooldowns WHERE profile_id=(SELECT id FROM profiles WHERE username=?)').bind(username),
+            db.prepare('UPDATE profiles SET total_views=0,updated_at=CURRENT_TIMESTAMP WHERE username=? RETURNING id').bind(username)
+        ]);
+        if (!result[3].results.length) return adminPage('Profile not found','<a href="/admin">Return</a>',404);
+        return adminRedirect('/admin');
+    }
     if(path!=='/admin' || request.method!=='GET') return adminPage('Not found','This operation is not available.',404);
+    await db.prepare('DELETE FROM admin_sessions WHERE expires_at<=? OR last_activity_at<=?').bind(now,now-1800).run();
     const [profiles,audit,integrity,sessions] = await db.batch([
         db.prepare('SELECT username,total_views,cooldown_seconds FROM profiles ORDER BY username LIMIT 100'),
         db.prepare('SELECT action,target_username,details,created_at FROM admin_audit_logs ORDER BY id DESC LIMIT 30'),
         db.prepare(`SELECT p.username,p.total_views,COALESCE(SUM(d.views),0) AS daily_sum FROM profiles p LEFT JOIN daily_stats d ON d.profile_id=p.id GROUP BY p.id HAVING p.total_views<>COALESCE(SUM(d.views),0) LIMIT 100`),
         db.prepare('SELECT COUNT(*) AS total FROM admin_sessions WHERE expires_at>? AND last_activity_at>?').bind(now,now-1800)
     ]);
-    const options = current => [...new Set([10,30,60,120,300,600,900,1800,3600,current])].sort((a,b)=>a-b).map(v=>`<option value="${Number(v)}"${v===current?' selected':''}>${Number(v)} seconds</option>`).join('');
+    const options = current => [...new Set([0,10,30,60,120,300,600,900,1800,3600,current])].sort((a,b)=>a-b).map(v=>`<option value="${Number(v)}"${v===current?' selected':''}>${v===0?'Total — no cooldown':Number(v)+' seconds'}</option>`).join('');
     const token = `<input type="hidden" name="csrf" value="${csrf}">`;
     const rows=profiles.results.map(p=>`<tr><td>${escapeXml(p.username)}</td><td>${Number(p.total_views)}</td><td><form method="post" action="/admin/profiles">${token}<input type="hidden" name="action" value="settings"><input type="hidden" name="username" value="${escapeXml(p.username)}"><select name="cooldown" aria-label="Cooldown for ${escapeXml(p.username)}">${options(p.cooldown_seconds)}</select> <button type="submit">Save</button></form></td></tr>`).join('');
+    const resets=profiles.results.map(p=>`<form method="post" action="/admin/reset">${token}<input type="hidden" name="username" value="${escapeXml(p.username)}"><label>Type ${escapeXml(p.username)} to permanently reset its statistics <input name="confirmation" required maxlength="39" autocomplete="off"></label> <button class="danger" type="submit">Reset statistics</button></form>`).join('');
     const logs=audit.results.map(a=>`<tr><td>${escapeXml(a.created_at)}</td><td>${escapeXml(a.action)}</td><td>${escapeXml(a.target_username||'-')}</td><td>${escapeXml(a.details||'-')}</td></tr>`).join('');
     const issues=integrity.results.map(p=>`<li>${escapeXml(p.username)}: lifetime ${Number(p.total_views)}, daily sum ${Number(p.daily_sum)}</li>`).join('');
-    return adminPage('Administration Centre',`<p>Authenticated · ${Number(sessions.results[0].total)} active session(s)</p><h2>Profile management</h2><table><thead><tr><th>Profile</th><th>Accepted views</th><th>Cooldown</th></tr></thead><tbody>${rows}</tbody></table><h2>Register profile</h2><form method="post" action="/admin/profiles">${token}<input type="hidden" name="action" value="register"><label>GitHub username <input name="username" required maxlength="39" placeholder="GitHub username"></label> <label>Cooldown <select name="cooldown">${options(60)}</select></label> <button type="submit">Register</button></form><p>Registration reserves a local counter; it does not verify GitHub account ownership.</p><h2>Counter consistency</h2>${issues?'<p>Mismatch detected:</p><ul>'+issues+'</ul>':'<p>Lifetime accepted totals match daily accepted totals.</p>'}<h2>Recent audit logs (UTC)</h2><table><thead><tr><th>Time</th><th>Action</th><th>Profile</th><th>Details</th></tr></thead><tbody>${logs}</tbody></table><p><a href="/dashboard">Public analytics</a></p><form method="post" action="/admin/logout"><button type="submit">Sign out</button></form>`);
+    return adminPage('Administration Centre',`<p>Authenticated · ${Number(sessions.results[0].total)} active session(s)</p><h2>Profile management</h2><table><thead><tr><th>Profile</th><th>Accepted views</th><th>Cooldown</th></tr></thead><tbody>${rows}</tbody></table><h2>Register profile</h2><form method="post" action="/admin/profiles">${token}<input type="hidden" name="action" value="register"><label>GitHub username <input name="username" required maxlength="39" placeholder="GitHub username"></label> <label>Cooldown <select name="cooldown">${options(60)}</select></label> <button type="submit">Register</button></form><p>Registration reserves a local counter; it does not verify GitHub account ownership.</p><h2>Session management</h2><form method="post" action="/admin/sessions">${token}<input type="hidden" name="action" value="revoke_others"><button type="submit">Revoke other sessions</button></form><h2>Counter consistency</h2>${issues?'<p>Mismatch detected:</p><ul>'+issues+'</ul>':'<p>Lifetime accepted totals match daily accepted totals.</p>'}<h2>Recent audit logs (UTC)</h2><table><thead><tr><th>Time</th><th>Action</th><th>Profile</th><th>Details</th></tr></thead><tbody>${logs}</tbody></table><h2>Danger zone</h2><p>Reset permanently deletes historical accepted and suppressed counts and cooldown records for the selected profile. Audit history is retained.</p>${resets}<p><a href="/dashboard">Public analytics</a></p><form method="post" action="/admin/logout">${token}<button type="submit">Sign out</button></form>`);
 
 }
 
