@@ -3,7 +3,7 @@
 -- Author: Jazzzzz
 -- License: MIT
 -- Migration: 0002_admin_security
--- Introduced in version 0.6.1
+-- Introduced in version 0.6.0
 --
 -- Administrator authentication, session management,
 -- login protection and administrative audit logging.
