@@ -1,0 +1,3 @@
+# Contributing
+
+Fork the repository, create a focused branch, use four-space indentation consistent with the existing Worker, and document behavior changes. Run `npm run check` and `npm test`; include a regression test for fixes. Test Cloudflare-specific behavior in an isolated Worker/D1 instance. Never commit real credentials, database dumps, cookies or private identifiers. Keep applied migrations immutable and add numbered migrations for new schema changes. Open a pull request explaining the problem, change, tests and limitations. Do not publish destructive test traffic against the public service.
