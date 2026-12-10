@@ -3,8 +3,8 @@
 
 [![Regression tests](https://github.com/Jazzzzz-hub/github-profile-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Jazzzzz-hub/github-profile-analytics/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.9.1-blue)
-![Status](https://img.shields.io/badge/status-pre--release-orange)
+[![GitHub Release](https://img.shields.io/github/v/release/Jazzzzz-hub/github-profile-analytics?color=238636)](https://github.com/Jazzzzz-hub/github-profile-analytics/releases/latest)
+![Status](https://img.shields.io/badge/status-stable-brightgreen)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
 ![Database](https://img.shields.io/badge/Database-Cloudflare%20D1-F38020)
 
