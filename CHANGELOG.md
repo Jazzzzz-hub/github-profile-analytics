@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0 — Stable release preparation
+- Promote the release candidate runtime without functional or schema changes; update version metadata.
+- Record live staging evidence and known limitations; add offline reading/login budget regression coverage.
+- Release approval remains subject to the gates in `docs/RELEASE_VALIDATION.md`.
+
+## 1.0.0-rc.1 — Release candidate
+- Versioned candidate of the 0.9.1 hardened runtime; no schema or security-policy changes.
+- Add isolated installation and live verification instructions. Stable release remains gated on staging results.
+
 ## 0.9.1 — Security hardening (pre-release)
 - Bind session credentials to both the signing secret and admin password; existing cookies require a new login.
 - Guard administrative write batches against sessions revoked before execution; validate routes, form media types and duplicate fields.

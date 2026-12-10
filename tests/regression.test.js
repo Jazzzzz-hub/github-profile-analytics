@@ -12,7 +12,7 @@ function setup(){
  const request=(path,init)=>worker.fetch(new Request('https://test.invalid'+path,init),env);
  return {sql,request,env};
 }
-test('public routes and validation',async()=>{const {request}=setup();assert.equal((await (await request('/')).json()).version,'0.9.1');assert.equal((await request('/dashboard')).status,200);assert.equal((await request('/dashboard.js')).status,200);assert.equal((await request('/health')).status,200);assert.equal((await request('/api/stats/bad--name')).status,400);assert.equal((await request('/api/analytics/test-user?days=8')).status,400);assert.equal((await request('/api/stats/missing')).status,404)});
+test('public routes and validation',async()=>{const {request}=setup();assert.equal((await (await request('/')).json()).version,'1.0.0');assert.equal((await request('/dashboard')).status,200);assert.equal((await request('/dashboard.js')).status,200);assert.equal((await request('/health')).status,200);assert.equal((await request('/api/stats/bad--name')).status,400);assert.equal((await request('/api/analytics/test-user?days=8')).status,400);assert.equal((await request('/api/stats/missing')).status,404)});
 test('cooldown, total, read-only and analytics',async()=>{const {request,sql}=setup();const count=async u=>(await (await request('/api/count/'+u)).json());assert.equal((await count('test-user')).counted,true);assert.equal((await count('test-user')).counted,false);for(let i=1;i<=5;i++)assert.equal((await count('total-user')).total_views,i);const badge=await request('/api/badge/test-user');assert.match(badge.headers.get('content-type'),/svg/);assert.equal(sql.prepare("SELECT total_views FROM profiles WHERE username='test-user'").get().total_views,1);assert.equal((await request('/api/live/test-user')).status,200);const a=await (await request('/api/analytics/test-user?days=7')).json();assert.equal(a.series.length,7);assert.equal(a.total_views,1);assert.equal(a.total_suppressed,2)});
 test('counting budget exhaustion and renewal',async()=>{const {request,sql}=setup();sql.exec("INSERT INTO api_request_budgets VALUES ('counting',unixepoch()/60,60,unixepoch()/86400,60)");assert.equal((await request('/api/count/total-user')).status,429);assert.equal(sql.prepare("SELECT total_views FROM profiles WHERE username='total-user'").get().total_views,0);sql.exec("UPDATE api_request_budgets SET minute_window=minute_window-1");assert.equal((await request('/api/count/total-user')).status,200);sql.exec("UPDATE api_request_budgets SET day_count=5000");assert.equal((await request('/api/count/total-user')).status,429);sql.exec("UPDATE api_request_budgets SET day_window=day_window-1");assert.equal((await request('/api/count/total-user')).status,200)});
 test('authentication, origin, lockout, expiry',async()=>{const {request,sql,env}=setup();const login=(password,origin='https://test.invalid')=>request('/admin/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password})});assert.equal((await request('/admin')).status,303);assert.equal((await login(env.ADMIN_PASSWORD,'https://other.invalid')).status,403);for(let i=0;i<5;i++)assert.equal((await login('wrong')).status,401);assert.equal((await login(env.ADMIN_PASSWORD)).status,429);sql.exec('DELETE FROM admin_login_attempts');const r=await login(env.ADMIN_PASSWORD);assert.equal(r.status,303);const cookie=r.headers.get('set-cookie');assert.match(cookie,/Secure; HttpOnly; SameSite=Strict/);const headers={Cookie:cookie.split(';')[0]};assert.equal((await request('/admin',{headers})).status,200);assert.equal((await request('/admin',{headers:{Cookie:headers.Cookie+'a'}})).status,303);sql.exec('UPDATE admin_sessions SET last_activity_at=unixepoch()-1801');assert.equal((await request('/admin',{headers})).status,303)});
@@ -94,4 +94,25 @@ test('bounded form bodies, duplicate login fields and escaped audit data',async(
  const page=await request('/admin?view=audit',{headers:{Cookie:cookie}});const html=await page.text();
  assert.equal(page.status,200);assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<script>alert(1)</script>'));
  assert.equal(page.headers.get('cache-control'),'no-store');assert.match(page.headers.get('content-security-policy'),/form-action 'self'/);
+});
+
+
+test('reading and login minute/day budgets reject and renew independently',async()=>{
+ const {request,sql,env}=setup();
+ const login=()=>request('/admin/login',{method:'POST',headers:{Origin:'https://test.invalid','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password:env.ADMIN_PASSWORD})});
+ sql.exec("INSERT INTO api_request_budgets VALUES ('reading',unixepoch()/60,120,unixepoch()/86400,120),('login',unixepoch()/60,20,unixepoch()/86400,20)");
+ const denied=await request('/api/stats/total-user');assert.equal(denied.status,429);assert.equal((await denied.json()).scope,'reading');
+ assert.equal((await login()).status,429);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM admin_sessions').get().n,0);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM admin_login_attempts').get().n,0);
+ sql.exec('UPDATE api_request_budgets SET minute_window=minute_window-1');
+ assert.equal((await request('/api/stats/total-user')).status,200);assert.equal((await login()).status,303);
+ sql.exec("UPDATE api_request_budgets SET day_count=CASE scope WHEN 'reading' THEN 10000 ELSE 300 END");
+ assert.equal((await request('/api/badge/total-user')).status,429);assert.equal((await login()).status,429);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM admin_sessions').get().n,1);
+ sql.exec('UPDATE api_request_budgets SET day_window=day_window-1');
+ assert.equal((await request('/api/badge/total-user')).status,200);assert.equal((await login()).status,303);
+ assert.equal(sql.prepare("SELECT total_views FROM profiles WHERE username='total-user'").get().total_views,0);
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM api_request_budgets WHERE day_count=1').get().n,2);
+ assert.equal((await request('/api/count/total-user')).status,200);
 });
