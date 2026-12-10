@@ -8,9 +8,11 @@
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
 ![Database](https://img.shields.io/badge/Database-Cloudflare%20D1-F38020)
 
-A lightweight, privacy-conscious, open-source GitHub profile request counter and custom SVG badge service built with Cloudflare Workers and D1.
+GitHub Profile Analytics is a free, open-source and self-hosted GitHub profile view counter featuring custom SVG badges, historical analytics, configurable cooldown-based counting, CSV exports and a secure administration dashboard.
 
-Developed and maintained by **Jazzzzz**.
+Built with Cloudflare Workers, Cloudflare D1 and JavaScript, it provides a lightweight, privacy-conscious alternative to traditional GitHub profile visitor counters.
+
+Developed and maintained by **[Jazzzzz](https://github.com/Jazzzzz-hub)**.
 
 ## Live demonstration
 
